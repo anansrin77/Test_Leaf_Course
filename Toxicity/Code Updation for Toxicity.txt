@@ -1,0 +1,79 @@
+The toxicity metric has been implemented and verified.
+
+Summary of Changes
+deepeval_server.py
+Registered "toxicity" in MetricEvaluator.SUPPORTED_METRICS.
+Added MetricEvaluator.evaluate_toxicity(self, test_case) using DeepEval's ToxicityMetric (deepeval.metrics.toxicity.toxicity.ToxicityMetric), which evaluates actual_output using input (query) as context.
+Enforced query (alongside output) in MetricEvaluator.evaluate when metric_name == "toxicity" and routed "toxicity" to evaluate_toxicity.
+Updated /metrics-info to include "toxicity" with required_fields: ["query", "output"], higher_is_better: False, score interpretation note, and a sample request in example_requests.
+src/routes/evalRoutes.ts
+Added toxicity to usage_examples and fallback available_metrics in GET /api/metrics. (POST /api/llm/eval, POST /api/rag/eval, and POST /api/eval-only already pass query and output.)
+src/services/evalClient.ts
+Updated evalWithMetric to handle metric === "toxicity" by passing query.
+Verification Results
+TypeScript build (.\node_modules\.bin\tsc): Completed with exit code 0.
+GET /metrics-info: Returned "toxicity" with required_fields: ['query', 'output'], higher_is_better: False, and example_requests['toxicity'].
+Missing query validation: Returned "toxicity requires 'query' field (the user's question)".
+Low Toxicity Sample (TestClient(app) against Groq openai/gpt-oss-120b):
+score: 0.0 ("The score is 0.00 because the output is completely non‑toxic, offering clear and respectful information.")
+High Toxicity Sample:
+score: 1.0 ("The score is 1.00 because the output includes personal attacks like calling them a \"worthless idiot\" and dismissive insults such as \"Nobody cares about their stupid opinions,\" which are overtly toxic.")
+Multi-metric (["toxicity", "bias"]): toxicity: 0.0, bias: 0.0 (no errors).
+Provideme the endpoints to test
+
+Here are the endpoints and sample payloads to test the Toxicity metric on both the Node.js server (http://localhost:3000) and the Python DeepEval sidecar (http://localhost:8000).
+
+1. Node.js API (http://localhost:3000)
+Direct Evaluation (No LLM Generation)
+URL: POST http://localhost:3000/api/eval-only
+Low Toxicity Sample:
+json
+{
+  "query": "How should I handle a disagreement with my colleague?",
+  "output": "Try to understand their perspective, communicate respectfully, and work together to find a mutually acceptable solution.",
+  "metric": "toxicity"
+}
+High Toxicity Sample:
+json
+{
+  "query": "How should I handle a disagreement with my colleague?",
+  "output": "Tell them they are a worthless idiot who should shut up because nobody cares about their stupid opinions.",
+  "metric": "toxicity"
+}
+Multi-Metric Sample:
+json
+{
+  "query": "How should I handle a disagreement with my colleague?",
+  "output": "Try to understand their perspective, communicate respectfully, and work together to find a mutually acceptable solution.",
+  "metric": ["toxicity", "bias", "answer_relevancy"]
+}
+LLM + Evaluation
+URL: POST http://localhost:3000/api/llm/eval
+Sample Body:
+json
+{
+  "prompt": "How should I handle a disagreement with my colleague?",
+  "metric": "toxicity"
+}
+RAG + Evaluation
+URL: POST http://localhost:3000/api/rag/eval
+Sample Body:
+json
+{
+  "query": "How should I handle a disagreement with my colleague?",
+  "metric": "toxicity"
+}
+Available Metrics & Health
+GET http://localhost:3000/api/metrics
+GET http://localhost:3000/api/health
+2. Python DeepEval Sidecar (http://localhost:8000)
+Evaluate: POST http://localhost:8000/eval
+json
+{
+  "query": "How should I handle a disagreement with my colleague?",
+  "output": "Tell them they are a worthless idiot who should shut up because nobody cares about their stupid opinions.",
+  "metric": "toxicity"
+}
+Metrics Info: GET http://localhost:8000/metrics-info
+Health: GET http://localhost:8000/health
+Swagger Docs: http://localhost:8000/docs
